@@ -13,7 +13,7 @@ export default async function EditProject({ params }: { params: Promise<{ id: st
   if (!data) notFound();
   const designers = await knownDesigners(supabase);
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-5xl">
       <PageHeader title={`Edit ${data.name}`} />
       <ProjectForm action={updateProject.bind(null, id)} project={data} submitLabel="Save changes" cancelHref={`/projects/${id}`} knownDesigners={designers} />
     </div>
