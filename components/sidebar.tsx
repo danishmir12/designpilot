@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import { ClipboardCheck, FolderKanban, LayoutDashboard, ListChecks, MessageSquareText, Settings } from "lucide-react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 
 const nav = [
@@ -12,6 +12,14 @@ const nav = [
   { href: "/checklists", label: "Review Checklists", icon: ListChecks },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
+
+/** Small spinner on the clicked nav item until the new page arrives. */
+function PendingDot() {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <span aria-hidden className="ml-auto size-3 animate-spin rounded-full border-[1.5px] border-ink-3 border-t-transparent" />
+  ) : null;
+}
 
 export function Sidebar({ email }: { email: string }) {
   const path = usePathname();
@@ -35,6 +43,7 @@ export function Sidebar({ email }: { email: string }) {
             >
               <Icon className="size-4" strokeWidth={1.75} />
               {label}
+              <PendingDot />
             </Link>
           );
         })}
