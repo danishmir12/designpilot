@@ -1,6 +1,6 @@
 import { anthropic, MODEL } from "@/lib/ai/client";
 import { prepareImage } from "@/lib/ai/image";
-import { AUDIT_SYSTEM, auditPrompt, REVIEW_TOOL, type ReviewOutput } from "@/lib/ai/prompts";
+import { AUDIT_SYSTEM, auditPrompt, parseJsonAnswer, REVIEW_SCHEMA, type ReviewOutput } from "@/lib/ai/prompts";
 import { loadReviewContext } from "@/lib/review-context";
 import { createClient } from "@/lib/supabase/server";
 import { SEVERITIES } from "@/lib/types";
@@ -54,19 +54,29 @@ export async function POST(_req: Request, { params }: { params: Promise<{ review
         });
         content.push({ type: "text", text: auditPrompt(ctx) });
 
-        const message = await anthropic().messages.stream({
-          model: MODEL,
-          max_tokens: 4000,
-          system: AUDIT_SYSTEM,
-          tools: [REVIEW_TOOL],
-          tool_choice: { type: "tool", name: REVIEW_TOOL.name },
-          messages: [{ role: "user", content }],
-        }).finalMessage();
+        const call = (withEffort: boolean) =>
+          anthropic().messages.stream({
+            model: MODEL,
+            max_tokens: 8000,
+            system: AUDIT_SYSTEM,
+            output_config: {
+              ...(withEffort ? { effort: "medium" as const } : {}),
+              format: { type: "json_schema", schema: REVIEW_SCHEMA },
+            },
+            messages: [{ role: "user", content }],
+          }).finalMessage();
+        let message;
+        try {
+          message = await call(true);
+        } catch (err) {
+          // Some models don't take an effort setting; retry once without it.
+          if (err instanceof Error && /effort/i.test(err.message)) message = await call(false);
+          else throw err;
+        }
 
-        const block = message.content.find((b) => b.type === "tool_use");
-        if (!block || block.type !== "tool_use") throw new Error("The AI did not return a structured review.");
-        const out = block.input as ReviewOutput;
-        const issues = (out.issues ?? []).filter((i) => i.title && i.description);
+        if (message.stop_reason === "max_tokens") throw new Error("The AI answer was cut off. Try re-running this screen.");
+        const out = parseJsonAnswer<ReviewOutput>(message.content as Array<{ type: string; text?: string }>);
+        const issues = (out.issues ?? []).filter((i) => i.title && i.description).slice(0, 10);
 
         if (issues.length) {
           const { error } = await supabase.from("observations").insert(

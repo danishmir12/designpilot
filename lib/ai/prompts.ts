@@ -1,4 +1,3 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { CATEGORIES } from "@/lib/types";
 
 export const AUDIT_SYSTEM = `You are a seasoned Product Design Lead reviewing a designer's work before it reaches engineering.
@@ -15,38 +14,51 @@ How you review:
 - Be specific: name the element and where it is ("Primary 'Continue' button, bottom right"), and give a concrete fix.
 - Return at most 10 issues per screen, ordered by severity. Fewer, sharper issues beat many weak ones. If the screen is solid, return few or none and say so in the summary.
 
-Always respond by calling the report_review tool.`;
+Respond only with the JSON object described by the output schema.`;
 
-export const REVIEW_TOOL: Anthropic.Tool = {
-  name: "report_review",
-  description: "Report the design review for one screen.",
-  input_schema: {
-    type: "object",
-    properties: {
-      screen_purpose: { type: "string", description: "One sentence: what this screen is for and who uses it." },
-      summary: { type: "string", description: "2-3 sentences: overall quality and the most important theme." },
-      issues: {
-        type: "array",
-        maxItems: 10,
-        items: {
-          type: "object",
-          properties: {
-            title: { type: "string", description: "Short, specific issue title (max ~10 words)." },
-            category: { type: "string", enum: [...CATEGORIES] },
-            severity: { type: "string", enum: ["Critical", "High", "Medium", "Low"] },
-            description: { type: "string", description: "What is wrong, referencing the specific element." },
-            why_it_matters: { type: "string", description: "Impact on users, business or consistency." },
-            suggestion: { type: "string", description: "Concrete improvement the designer can make." },
-            location: { type: "string", description: "Where on the screen, e.g. 'Header, right side' or 'Slice 2, pricing table'." },
-            confidence: { type: "string", enum: ["high", "medium", "low"], description: "How sure you are, given what is visible." },
-          },
-          required: ["title", "category", "severity", "description", "why_it_matters", "suggestion", "location", "confidence"],
+/** JSON schema for structured output (output_config.format). */
+export const REVIEW_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    screen_purpose: { type: "string", description: "One sentence: what this screen is for and who uses it." },
+    summary: { type: "string", description: "2-3 sentences: overall quality and the most important theme." },
+    issues: {
+      type: "array",
+      description: "At most 10 issues, ordered by severity.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          title: { type: "string", description: "Short, specific issue title (max ~10 words)." },
+          category: { type: "string", enum: [...CATEGORIES] },
+          severity: { type: "string", enum: ["Critical", "High", "Medium", "Low"] },
+          description: { type: "string", description: "What is wrong, referencing the specific element." },
+          why_it_matters: { type: "string", description: "Impact on users, business or consistency." },
+          suggestion: { type: "string", description: "Concrete improvement the designer can make." },
+          location: { type: "string", description: "Where on the screen, e.g. 'Header, right side' or 'Slice 2, pricing table'." },
+          confidence: { type: "string", enum: ["high", "medium", "low"], description: "How sure you are, given what is visible." },
         },
+        required: ["title", "category", "severity", "description", "why_it_matters", "suggestion", "location", "confidence"],
       },
     },
-    required: ["screen_purpose", "summary", "issues"],
   },
+  required: ["screen_purpose", "summary", "issues"],
 };
+
+/** Reads the JSON answer from a message, tolerating code fences or stray text around it. */
+export function parseJsonAnswer<T>(content: Array<{ type: string; text?: string }>): T {
+  const text = content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("").trim();
+  if (!text) throw new Error("The AI returned an empty answer.");
+  const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const a = cleaned.indexOf("{"), b = cleaned.lastIndexOf("}");
+    if (a >= 0 && b > a) return JSON.parse(cleaned.slice(a, b + 1)) as T;
+    throw new Error("The AI answer was not valid JSON. Try re-running this screen.");
+  }
+}
 
 export type ReviewOutput = {
   screen_purpose: string;
