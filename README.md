@@ -7,8 +7,8 @@ AI design review and feedback tracking. Next.js 16 · Supabase · Claude vision 
 | Stage | Scope | State |
 |---|---|---|
 | 1 | Schema, auth, projects, uploads (PNG/JPG/PDF), app shell, dashboard | ✅ Done |
-| 2 | AI audit, approve / edit / reject / informational, manual feedback, feedback list | Next |
-| 3 | Iteration comparison against approved feedback, report, overrides | |
+| 2 | AI audit, approve / edit / reject / informational, manual feedback, feedback list | ✅ Done |
+| 3 | Iteration comparison against approved feedback, report, overrides | Next |
 | 4 | Checklist editor + per-project assignment, dashboard polish | |
 
 ## One-time setup
@@ -39,5 +39,8 @@ Create your account on the login screen. (Sign up **after** running the SQL, so 
 - **PDFs are split into one image per page in the browser** (pdf.js), so a PDF page is a screen like any PNG.
 - Images larger than 4.5 MB or 7900 px are re-encoded so they stay within Claude's vision limits.
 - **Screens are matched across iterations by name.** Name files after the screen, or rename after upload (click the name).
-- **AI calls run server-side only, one screen per request** (Stage 2+), to stay inside Netlify's function time limit. Keys never reach the browser.
+- **AI calls run server-side only, one screen per request**, streamed so the request stays alive within Netlify's function limit. The browser runs 2 screens at a time. Keys never reach the browser.
+- **Tall screenshots are sliced** into up to 5 overlapping sections before going to Claude, so small text stays readable.
+- **AI observations never become feedback automatically.** Only Approve (or Save & approve) creates a feedback item; Undo removes it again.
+- Model defaults to `claude-sonnet-5-5`; override with the `ANTHROPIC_MODEL` env var.
 - `iterations.source` is `'upload'` today. Figma import will add `'figma'` as another source writing the same `screens` rows.

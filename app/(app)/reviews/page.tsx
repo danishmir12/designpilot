@@ -11,7 +11,7 @@ export default async function Reviews() {
   const names = Object.fromEntries((projects ?? []).map((p) => [p.id, p.name]));
   return (
     <>
-      <PageHeader title="Design Reviews" sub="Every uploaded iteration across projects. AI review runs arrive in Stage 2." />
+      <PageHeader title="Design Reviews" sub="Every uploaded iteration across projects. Open one to run or continue an AI review." />
       <Card>
         {!iterations?.length ? (
           <Empty title="Nothing uploaded yet" />

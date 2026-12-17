@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Sparkles } from "lucide-react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ScreenName } from "@/components/screen-name";
-import { Button, Card, Notice, PageHeader } from "@/components/ui";
+import { ReviewRunner } from "@/components/review-runner";
+import { Badge, Card, Notice, PageHeader } from "@/components/ui";
 import { envStatus } from "@/lib/env";
 import { requireUser, signedUrls } from "@/lib/supabase/server";
 import type { Iteration, Project, Screen } from "@/lib/types";
@@ -12,10 +12,11 @@ import { deleteIteration } from "../../../actions";
 export default async function IterationPage({ params }: { params: Promise<{ id: string; iterationId: string }> }) {
   const { id, iterationId } = await params;
   const { supabase } = await requireUser();
-  const [{ data: project }, { data: iteration }, { data: screens }] = await Promise.all([
+  const [{ data: project }, { data: iteration }, { data: screens }, { data: reviews }] = await Promise.all([
     supabase.from("projects").select("id, name").eq("id", id).single<Pick<Project, "id" | "name">>(),
     supabase.from("iterations").select("*").eq("id", iterationId).single<Iteration>(),
     supabase.from("screens").select("*").eq("iteration_id", iterationId).order("position").returns<Screen[]>(),
+    supabase.from("reviews").select("id, status, created_at, observations(decision)").eq("iteration_id", iterationId).eq("kind", "audit").order("created_at", { ascending: false }),
   ]);
   if (!project || !iteration) notFound();
   const urls = await signedUrls(supabase, (screens ?? []).map((s) => s.storage_path));
@@ -35,16 +36,35 @@ export default async function IterationPage({ params }: { params: Promise<{ id: 
             <ConfirmButton action={deleteIteration.bind(null, iterationId, id)} message="Delete this iteration and its screens?">
               Delete iteration
             </ConfirmButton>
-            <Button disabled title="Arrives in Stage 2"><Sparkles className="size-3.5" />Run AI review</Button>
+            <ReviewRunner iterationId={iterationId} label={reviews?.length ? "Run new AI review" : "Run AI review"} aiConfigured={env.anthropic} />
           </>
         }
       />
-      <div className="mb-6">
-        <Notice tone="info">
-          AI review arrives in Stage 2.{" "}
-          {env.anthropic ? "Your Anthropic key is already configured." : "Add ANTHROPIC_API_KEY to your environment before then."}
-        </Notice>
-      </div>
+      {!env.anthropic && (
+        <div className="mb-6"><Notice>AI review needs ANTHROPIC_API_KEY. Add it in Netlify → Environment variables, then redeploy.</Notice></div>
+      )}
+      {!!reviews?.length && (
+        <Card className="mb-6">
+          <ul className="divide-y divide-line">
+            {reviews.map((r) => {
+              const o = (r.observations ?? []) as { decision: string }[];
+              const pending = o.filter((x) => x.decision === "pending").length;
+              const approved = o.filter((x) => x.decision === "approved").length;
+              return (
+                <li key={r.id}>
+                  <Link href={`/projects/${id}/reviews/${r.id}`} className="flex items-center justify-between px-4 py-2.5 hover:bg-canvas">
+                    <span>
+                      <span className="font-medium">AI review</span>
+                      <span className="text-ink-2"> · {new Date(r.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} · {o.length} observations, {approved} approved</span>
+                    </span>
+                    {r.status === "running" ? <Badge tone="brand">Running</Badge> : pending ? <Badge tone="warn">{pending} to triage</Badge> : <Badge tone="ok">Triaged</Badge>}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
       <div className="grid grid-cols-3 gap-4">
         {(screens ?? []).map((s) => (
           <Card key={s.id} className="overflow-hidden">
